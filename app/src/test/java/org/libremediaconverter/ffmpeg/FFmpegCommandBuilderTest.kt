@@ -78,6 +78,23 @@ class FFmpegCommandBuilderTest {
     }
 
     @Test
+    fun `balanced h264 uses a compact quality target with the medium preset`() {
+        val args = cmd(OutputFormat.MP4_H264, QualityTier.BALANCED)
+        assertPair(args, "-c:v", "libx264")
+        assertPair(args, "-crf", "23")
+        assertPair(args, "-preset", "medium")
+        assertFalse("CRF and -b:v are mutually exclusive", args.contains("-b:v"))
+    }
+
+    @Test
+    fun `balanced h265 uses its codec-specific compact quality target`() {
+        val args = cmd(OutputFormat.MP4_H265, QualityTier.BALANCED)
+        assertPair(args, "-c:v", "libx265")
+        assertPair(args, "-crf", "27")
+        assertPair(args, "-preset", "medium")
+    }
+
+    @Test
     fun `hevc in mp4 is tagged hvc1 for player compatibility`() {
         assertPair(cmd(OutputFormat.MP4_H265, QualityTier.BEST), "-tag:v", "hvc1")
     }
@@ -101,7 +118,7 @@ class FFmpegCommandBuilderTest {
             OutputFormat.WEBM_VP9,
         )
         videoFormats.forEach { format ->
-            listOf(QualityTier.FAST, QualityTier.BEST).forEach { quality ->
+            QualityTier.entries.forEach { quality ->
                 listOf(true, false).forEach { hw ->
                     val args = cmd(format, quality, hardwareEncodeAvailable = hw)
                     assertPair(args, "-pix_fmt", "yuv420p")
@@ -141,13 +158,16 @@ class FFmpegCommandBuilderTest {
     }
 
     @Test
-    fun `fast software preset is faster than the best quality preset`() {
-        // Both use libx264; the distinction between the tiers has to survive the
-        // fallback, otherwise Fast and Best become the same slow thing.
+    fun `fast software preset is faster than both quality profiles`() {
+        // Fast stays quick if FFmpeg is needed; the two quality profiles use medium.
         val fast = cmd(OutputFormat.MP4_H264, QualityTier.FAST, hardwareEncodeAvailable = false)
+        val balanced = cmd(OutputFormat.MP4_H264, QualityTier.BALANCED)
         val best = cmd(OutputFormat.MP4_H264, QualityTier.BEST)
         assertEquals("veryfast", fast[fast.indexOf("-preset") + 1])
+        assertEquals("medium", balanced[balanced.indexOf("-preset") + 1])
         assertEquals("medium", best[best.indexOf("-preset") + 1])
+        assertPair(balanced, "-crf", "23")
+        assertPair(best, "-crf", "20")
     }
 
     // --- audio -------------------------------------------------------------
@@ -329,7 +349,7 @@ class FFmpegCommandBuilderTest {
     @Test
     fun `every format builds a well formed command`() {
         OutputFormat.entries.forEach { format ->
-            listOf(QualityTier.FAST, QualityTier.BEST).forEach { quality ->
+            QualityTier.entries.forEach { quality ->
                 val args = cmd(format, quality)
                 assertTrue("$format/$quality has no input", args.contains("-i"))
                 assertTrue("$format/$quality has too few args", args.size >= 5)
@@ -487,5 +507,16 @@ class FFmpegCommandBuilderTest {
             "-c:v",
             "libvpx-vp9",
         )
+    }
+
+    @Test
+    fun `balanced vp9 uses a compact crf and avoids the realtime deadline`() {
+        val args = cmd(OutputFormat.WEBM_VP9, QualityTier.BALANCED)
+        val best = cmd(OutputFormat.WEBM_VP9, QualityTier.BEST)
+        assertPair(args, "-c:v", "libvpx-vp9")
+        assertPair(args, "-crf", "33")
+        assertPair(args, "-b:v", "0")
+        assertFalse("Balanced should use quality-focused VP9 encoding", args.contains("realtime"))
+        assertPair(best, "-crf", "31")
     }
 }

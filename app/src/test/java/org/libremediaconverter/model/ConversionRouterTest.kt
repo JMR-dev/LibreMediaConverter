@@ -154,6 +154,31 @@ class ConversionRouterTest {
     }
 
     @Test
+    fun `balanced quality routes to ffmpeg because mediacodec exposes no crf`() {
+        val d = route(OutputFormat.MP4_H264, quality = QualityTier.BALANCED)
+        assertEquals(Engine.FFMPEG, d.engine)
+        assertEquals(Reason.QUALITY_TIER_REQUIRES_CRF, d.reason)
+    }
+
+    @Test
+    fun `video quality profiles do not force software for audio-only encoding`() {
+        listOf(QualityTier.BALANCED, QualityTier.BEST).forEach { quality ->
+            val d = route(
+                OutputFormat.M4A_AAC,
+                quality = quality,
+                probe = InputProbe(
+                    videoCodec = null,
+                    audioCodec = "aac",
+                    hasVideo = false,
+                    kind = InputKind.AUDIO_ONLY,
+                ),
+            )
+            assertEquals("$quality does not apply to audio-only output", Engine.MEDIA3, d.engine)
+            assertEquals(Reason.HARDWARE_CAPABLE, d.reason)
+        }
+    }
+
+    @Test
     fun `fast quality is the hardware path`() {
         assertEquals(Engine.MEDIA3, route(OutputFormat.MP4_H264, quality = QualityTier.FAST).engine)
     }
@@ -275,6 +300,17 @@ class ConversionRouterTest {
             probe = InputProbe(videoCodec = "h264", audioCodec = "aac", container = Container.MKV),
         )
         assertEquals(Engine.MEDIA3, d.engine)
+    }
+
+    @Test
+    fun `balanced quality does not force software for a pure remux`() {
+        val d = route(
+            OutputSpec(Container.MP4, VideoCodec.COPY, AudioCodec.COPY),
+            quality = QualityTier.BALANCED,
+            probe = InputProbe(videoCodec = "h264", audioCodec = "aac", container = Container.MKV),
+        )
+        assertEquals(Engine.MEDIA3, d.engine)
+        assertEquals(Reason.REMUX_NO_REENCODE, d.reason)
     }
 
     /** An unreadable file cannot be copied either — there is nothing to demux. */

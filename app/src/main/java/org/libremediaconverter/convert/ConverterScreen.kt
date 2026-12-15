@@ -42,13 +42,16 @@ import androidx.media3.common.util.UnstableApi
 import org.libremediaconverter.model.AudioCodec
 import org.libremediaconverter.model.CodecNames
 import org.libremediaconverter.model.Container
+import org.libremediaconverter.model.CopyPlanner
 import org.libremediaconverter.model.EnginePreference
 import org.libremediaconverter.model.InputKind
+import org.libremediaconverter.model.InputProbe
 import org.libremediaconverter.model.OutputFormat
 import org.libremediaconverter.model.OutputSpec
 import org.libremediaconverter.model.QualityTier
 import org.libremediaconverter.model.Validation
 import org.libremediaconverter.model.VideoCodec
+import org.libremediaconverter.model.requiresSoftwareForVideoEncode
 import org.libremediaconverter.ui.PrimaryButtonHeight
 import org.libremediaconverter.ui.ScreenPaddingHorizontal
 import org.libremediaconverter.ui.ScreenPaddingVertical
@@ -254,6 +257,8 @@ internal fun ConverterScreenContent(
                     is ConversionState.Idle -> Unit
 
                     is ConversionState.Ready -> {
+                        val plan = CopyPlanner.plan(settings.spec, s.input.probe ?: InputProbe())
+                        val softwareRequired = settings.quality.requiresSoftwareForVideoEncode(plan)
                         FileCard(s.input)
                         FormatPicker(settings.matchingPreset, actions.onPreset)
                         AdvancedPicker(
@@ -265,7 +270,11 @@ internal fun ConverterScreenContent(
                             onSuggestion = actions.onSuggestion,
                         )
                         QualityPicker(settings.quality, actions.onQuality)
-                        EnginePicker(settings.enginePreference, actions.onEnginePreference)
+                        EnginePicker(
+                            settings.enginePreference,
+                            softwareRequired,
+                            actions.onEnginePreference,
+                        )
                         Button(
                             onClick = actions.onConvert,
                             // The Advanced picker lets an impossible combination be selected on
@@ -581,7 +590,12 @@ internal fun QualityPicker(selected: QualityTier, onSelect: (QualityTier) -> Uni
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun EnginePicker(selected: EnginePreference, onSelect: (EnginePreference) -> Unit) {
+internal fun EnginePicker(
+    selected: EnginePreference,
+    softwareRequired: Boolean = false,
+    onSelect: (EnginePreference) -> Unit,
+) {
+    val effectiveSelection = if (softwareRequired) EnginePreference.FORCE_SOFTWARE else selected
     Text("Engine", style = MaterialTheme.typography.titleSmall)
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -589,8 +603,9 @@ internal fun EnginePicker(selected: EnginePreference, onSelect: (EnginePreferenc
     ) {
         EnginePreference.entries.forEach { preference ->
             FilterChip(
-                selected = preference == selected,
-                onClick = { onSelect(preference) },
+                selected = preference == effectiveSelection,
+                enabled = !softwareRequired || preference == EnginePreference.FORCE_SOFTWARE,
+                onClick = { if (!softwareRequired) onSelect(preference) },
                 label = { Text(preference.label()) },
             )
         }

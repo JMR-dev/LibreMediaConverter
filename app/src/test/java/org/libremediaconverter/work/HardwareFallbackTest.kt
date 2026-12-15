@@ -22,10 +22,13 @@ import org.libremediaconverter.convert.SoftwareTranscoder
 import org.libremediaconverter.convert.installTestWorkManager
 import org.libremediaconverter.model.Container
 import org.libremediaconverter.model.ConversionRequest
+import org.libremediaconverter.model.ConversionRouter
 import org.libremediaconverter.model.DeviceCodecs
+import org.libremediaconverter.model.Engine
 import org.libremediaconverter.model.EnginePreference
 import org.libremediaconverter.model.InputProbe
 import org.libremediaconverter.model.OutputFormat
+import org.libremediaconverter.model.QualityTier
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
@@ -85,6 +88,13 @@ class HardwareFallbackTest {
         assertTrue("the job should still succeed, got $result", result is ListenableWorker.Result.Success)
         assertEquals("the hardware engine gets exactly one attempt", 1, hardware.attempts)
         assertEquals("and the job then goes to software", 1, software.attempts)
+        val outputData = (result as ListenableWorker.Result.Success).outputData
+        assertEquals(Engine.FFMPEG.name, outputData.getString(ConversionWorker.KEY_ENGINE_USED))
+        assertEquals(
+            ConversionRouter.Reason.MEDIA3_FAILED.explanation,
+            outputData.getString(ConversionWorker.KEY_ROUTE_REASON),
+        )
+        assertEquals(listOf(QualityTier.FAST), software.qualities)
         // The `staged.delete()` between the two, asserted where it is observable: FFmpeg must not
         // find a half-written hardware output sitting at the path it is about to write.
         assertFalse(
@@ -117,6 +127,12 @@ class HardwareFallbackTest {
         assertEquals(1, hardware.attempts)
         assertEquals("the fallback is a fallback, not a second pass", 0, software.attempts)
         assertEquals(1, hardware.closes)
+        val outputData = (result as ListenableWorker.Result.Success).outputData
+        assertEquals(Engine.MEDIA3.name, outputData.getString(ConversionWorker.KEY_ENGINE_USED))
+        assertEquals(
+            ConversionRouter.Reason.HARDWARE_CAPABLE.explanation,
+            outputData.getString(ConversionWorker.KEY_ROUTE_REASON),
+        )
     }
 
     /**
@@ -140,7 +156,10 @@ class HardwareFallbackTest {
         )
     }
 
-    private fun worker(displayName: String? = DISPLAY_NAME): ConversionWorker {
+    private fun worker(
+        displayName: String? = DISPLAY_NAME,
+        quality: String = QualityTier.FAST.name,
+    ): ConversionWorker {
         val spec = OutputFormat.MP4_H265.spec
         val entries = buildMap<String, Any> {
             put(ConversionWorker.KEY_INPUT_URI, INPUT.toString())
@@ -152,6 +171,7 @@ class HardwareFallbackTest {
             // AUTO rather than FORCE_SOFTWARE, which is what every other worker test uses and is
             // exactly why this path had no coverage: forcing software never enters the function.
             put(ConversionWorker.KEY_ENGINE_PREFERENCE, EnginePreference.AUTO.name)
+            put(ConversionWorker.KEY_QUALITY, quality)
         }
         return TestListenableWorkerBuilder<ConversionWorker>(
             context = app,
@@ -207,6 +227,7 @@ private class RecordingSoftwareTranscoder : SoftwareTranscoder {
 
     var attempts = 0
     var outputExistedOnEntry = false
+    val qualities = mutableListOf<QualityTier>()
 
     override suspend fun run(
         request: ConversionRequest,
@@ -216,6 +237,7 @@ private class RecordingSoftwareTranscoder : SoftwareTranscoder {
         onProgress: (Int) -> Unit,
     ) {
         attempts++
+        qualities += request.quality
         outputExistedOnEntry = output.exists()
         output.writeBytes(ByteArray(OUTPUT_BYTES))
     }

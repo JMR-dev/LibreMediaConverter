@@ -24,7 +24,10 @@ android {
     namespace = "org.libremediaconverter"
 
     compileSdk {
-        version = release(37)
+        version = release(37) {
+            // The current Compose BOM resolves to AndroidX artifacts that require API 37.1.
+            minorApiLevel = 1
+        }
     }
 
     defaultConfig {

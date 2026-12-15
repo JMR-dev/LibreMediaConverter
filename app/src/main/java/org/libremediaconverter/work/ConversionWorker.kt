@@ -33,6 +33,8 @@ import org.libremediaconverter.model.Validation
 import org.libremediaconverter.model.VideoCodec
 import java.io.File
 
+private data class EngineExecution(val engine: Engine, val reason: ConversionRouter.Reason)
+
 /**
  * Runs one conversion as durable, cancellable background work.
  *
@@ -153,15 +155,12 @@ class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val decision = ConversionRouter.route(request, devices)
             Log.i(TAG, "Routing $displayName -> $spec via ${decision.engine} (${decision.reason})")
 
-            when (decision.engine) {
-                Engine.MEDIA3 -> runMedia3OrFallBack(request, inputUri, staged, displayName)
-                Engine.FFMPEG -> runFFmpeg(request, inputUri, staged, displayName)
-            }
+            val execution = executeConversion(decision, request, inputUri, staged, displayName)
             Result.success(
                 workDataOf(
                     KEY_OUTPUT_PATH to staged.absolutePath,
-                    KEY_ENGINE_USED to decision.engine.name,
-                    KEY_ROUTE_REASON to decision.reason.explanation,
+                    KEY_ENGINE_USED to execution.engine.name,
+                    KEY_ROUTE_REASON to execution.reason.explanation,
                     // Reported rather than left to be recomputed. The spec arrives here as input
                     // Data, and WorkInfo never hands input Data back -- so this is the only moment
                     // at which anything knows both the input's name and the spec that ran. A
@@ -187,6 +186,28 @@ class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWo
             staged.delete()
             outcomeFor(e)
         }
+    }
+
+    private suspend fun executeConversion(
+        decision: ConversionRouter.Decision,
+        request: ConversionRequest,
+        inputUri: Uri,
+        staged: File,
+        displayName: String,
+    ): EngineExecution {
+        val engineUsed = when (decision.engine) {
+            Engine.MEDIA3 -> runMedia3OrFallBack(request, inputUri, staged, displayName)
+            Engine.FFMPEG -> {
+                runFFmpeg(request, inputUri, staged, displayName)
+                Engine.FFMPEG
+            }
+        }
+        val reason = if (decision.engine == Engine.MEDIA3 && engineUsed == Engine.FFMPEG) {
+            ConversionRouter.Reason.MEDIA3_FAILED
+        } else {
+            decision.reason
+        }
+        return EngineExecution(engineUsed, reason)
     }
 
     /**
@@ -226,13 +247,13 @@ class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWo
         inputUri: Uri,
         staged: File,
         displayName: String,
-    ) {
+    ): Engine {
         val engine = ConversionDependencies.hardware(applicationContext)
         try {
             engine.transcode(inputUri, staged, request) { percent ->
                 publishProgress(displayName, percent)
             }
-            return
+            return Engine.MEDIA3
         } catch (e: Throwable) {
             if (isCancellation(e)) throw e
             Log.w(TAG, "Hardware conversion failed; retrying in software.", e)
@@ -242,6 +263,7 @@ class ConversionWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
         staged.delete()
         runFFmpeg(request, inputUri, staged, displayName)
+        return Engine.FFMPEG
     }
 
     private suspend fun runFFmpeg(request: ConversionRequest, inputUri: Uri, staged: File, displayName: String) {

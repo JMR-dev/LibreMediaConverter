@@ -52,7 +52,7 @@ Everything Media3 structurally cannot do:
   `libvorbis`, which the bundled build carries since #254
 - GIF and image sequences
 - Input codecs with no platform decoder on the device
-- CRF and 2-pass rate control, for the quality tier
+- Codec-specific CRF rate control for Balanced and Best quality
 - Codecs Media3's muxers decline even on a stream copy — its MP4 muxer carries AAC, Opus,
   Vorbis and PCM, but neither MP3 nor FLAC
 
@@ -63,7 +63,8 @@ The router is surfaced to users as a quality choice rather than hidden:
 | Tier | Engine | Rate control | Trade-off |
 |---|---|---|---|
 | **Fast** (default) | Media3 / MediaCodec | bitrate-targeted | ~7–8× realtime, low battery cost |
-| **Best quality** | FFmpeg + x264/x265 | CRF or 2-pass | ~realtime or slower, better quality per byte |
+| **Balanced** | FFmpeg + x264/x265/VP9 | codec-specific CRF | Good quality and file-size balance; slower software encoding |
+| **Best quality** | FFmpeg + x264/x265/VP9 | lower codec-specific CRF | Higher visual quality; output size varies |
 
 ## A note on "GPU acceleration"
 

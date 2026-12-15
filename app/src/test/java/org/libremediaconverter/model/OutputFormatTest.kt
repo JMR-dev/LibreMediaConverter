@@ -60,6 +60,7 @@ class OutputFormatTest {
             assertTrue(it.label.isNotBlank())
             assertTrue(it.description.isNotBlank())
         }
+        assertEquals("Balanced", QualityTier.BALANCED.label)
     }
 
     // --- containers are now load-bearing ------------------------------------
