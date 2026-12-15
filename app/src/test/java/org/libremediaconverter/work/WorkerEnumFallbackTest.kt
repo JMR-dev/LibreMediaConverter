@@ -81,6 +81,17 @@ class WorkerEnumFallbackTest {
     }
 
     @Test
+    fun `balanced quality tier reaches the transcoder from worker input data`() {
+        val transcoder = RequestRecordingTranscoder()
+        ConversionDependencies.software = { transcoder }
+
+        val result = runBlocking { conversionWorker(quality = QualityTier.BALANCED.name).doWork() }
+
+        assertEquals(ListenableWorker.Result.success(), stripOutput(result))
+        assertEquals(listOf(QualityTier.BALANCED), transcoder.qualities)
+    }
+
+    @Test
     fun `an engine preference this build does not define does not end the job`() {
         // Refused on space, which is the first thing below the three reads: it proves the reads
         // were reached and returned, without dragging in a routing decision this test is not about.

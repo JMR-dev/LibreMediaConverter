@@ -136,9 +136,9 @@ object ConversionRouter {
             return Decision(Engine.MEDIA3, Reason.REMUX_NO_REENCODE)
         }
 
-        // CRF and two-pass are the whole point of the quality tier, and MediaCodec
-        // exposes neither, so BEST always means software encoding.
-        if (request.quality == QualityTier.BEST) {
+        // CRF rate control applies only when video is recompressed. MediaCodec exposes no CRF
+        // control, so the software Balanced and Best profiles use FFmpeg for encoded video.
+        if (request.quality.requiresSoftwareForVideoEncode(plan)) {
             return Decision(Engine.FFMPEG, Reason.QUALITY_TIER_REQUIRES_CRF)
         }
 
@@ -193,10 +193,16 @@ object ConversionRouter {
         NO_PLATFORM_DECODER("This device cannot decode the input in hardware"),
         NO_HARDWARE_ENCODER("This device has no hardware encoder for that codec"),
         IMAGE_OUTPUT("Image output needs FFmpeg"),
-        QUALITY_TIER_REQUIRES_CRF("Best quality uses software encoding"),
+        QUALITY_TIER_REQUIRES_CRF("Balanced and Best quality use software encoding"),
         USER_FORCED_SOFTWARE("Software encoding was requested"),
-        MEDIA3_FAILED("Hardware conversion failed; retrying in software"),
+        MEDIA3_FAILED("Hardware conversion failed. Completed in software."),
     }
+}
+
+/** Whether this profile needs software for a video track that will be re-encoded. */
+internal fun QualityTier.requiresSoftwareForVideoEncode(plan: ConversionPlan): Boolean = when (this) {
+    QualityTier.FAST -> false
+    QualityTier.BALANCED, QualityTier.BEST -> plan.video is VideoPlan.Encode
 }
 
 /**

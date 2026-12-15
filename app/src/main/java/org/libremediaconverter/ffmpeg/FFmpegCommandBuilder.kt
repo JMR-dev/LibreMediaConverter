@@ -35,6 +35,13 @@ object FFmpegCommandBuilder {
     private const val CRF_H264 = 20
     private const val CRF_H265 = 24
 
+    // The Balanced targets are starting points: higher CRF favors smaller output over Best's
+    // visual-quality target, while exact sizes still depend on the source footage.
+    private const val CRF_BALANCED_H264 = 23
+    private const val CRF_BALANCED_H265 = 27
+    private const val CRF_VP9 = 31
+    private const val CRF_BALANCED_VP9 = 33
+
     /**
      * Force 4:2:0 chroma on every video encode.
      *
@@ -147,7 +154,10 @@ object FFmpegCommandBuilder {
         }
 
     private fun encodeVideo(codec: VideoCodec, quality: QualityTier): List<String> {
-        val preset = if (quality == QualityTier.BEST) "medium" else "veryfast"
+        val preset = when (quality) {
+            QualityTier.FAST -> "veryfast"
+            QualityTier.BALANCED, QualityTier.BEST -> "medium"
+        }
         return when (codec) {
             // Software encoding: this is what the GPL licence buys. CRF targets a
             // quality level and lets the bitrate fall where it may, which is what
@@ -168,7 +178,7 @@ object FFmpegCommandBuilder {
                 "-c:v",
                 "libx265",
                 "-crf",
-                "$CRF_H265",
+                "${quality.crf(CRF_H265, CRF_BALANCED_H265)}",
                 "-preset",
                 preset,
                 // Without this, many players and Apple devices refuse HEVC in MP4.
@@ -177,7 +187,8 @@ object FFmpegCommandBuilder {
             ) + PIX_FMT
 
             VideoCodec.VP9 -> buildList {
-                addAll(listOf("-c:v", "libvpx-vp9", "-crf", "31", "-b:v", "0"))
+                val crf = quality.crf(CRF_VP9, CRF_BALANCED_VP9)
+                addAll(listOf("-c:v", "libvpx-vp9", "-crf", "$crf", "-b:v", "0"))
                 if (quality == QualityTier.FAST) addAll(listOf("-deadline", "realtime"))
                 addAll(PIX_FMT)
             }
@@ -186,7 +197,7 @@ object FFmpegCommandBuilder {
                 "-c:v",
                 "libx264",
                 "-crf",
-                "$CRF_H264",
+                "${quality.crf(CRF_H264, CRF_BALANCED_H264)}",
                 "-preset",
                 preset,
             ) + PIX_FMT
@@ -206,6 +217,12 @@ object FFmpegCommandBuilder {
                 "encodeVideo called for $codec, which is not an encode",
             )
         }
+    }
+
+    /** Balanced trades some visual quality for smaller output than Best. */
+    private fun QualityTier.crf(standardCrf: Int, balancedCrf: Int): Int = when (this) {
+        QualityTier.BALANCED -> balancedCrf
+        QualityTier.FAST, QualityTier.BEST -> standardCrf
     }
 
     private fun hevcTagIfNeeded(plan: ConversionPlan, request: ConversionRequest): List<String> {

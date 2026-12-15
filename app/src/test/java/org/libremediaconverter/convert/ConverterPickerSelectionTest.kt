@@ -1,6 +1,8 @@
 package org.libremediaconverter.convert
 
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -146,6 +148,29 @@ class ConverterPickerSelectionTest {
             rowTag = TestTags.Converter.ENGINE_CHIPS,
             labels = EnginePreference.entries.map { it.label() },
             selected = EnginePreference.FORCE_SOFTWARE.label(),
+        )
+    }
+
+    @Test
+    fun `software quality selects software and disables automatic and hardware preferences`() {
+        val picked = mutableListOf<EnginePreference>()
+        composeRule.setContent {
+            EnginePicker(EnginePreference.AUTO, softwareRequired = true) { picked += it }
+        }
+
+        assertOnlySelected(
+            rowTag = TestTags.Converter.ENGINE_CHIPS,
+            labels = EnginePreference.entries.map { it.label() },
+            selected = EnginePreference.FORCE_SOFTWARE.label(),
+        )
+        chipIn(TestTags.Converter.ENGINE_CHIPS, EnginePreference.AUTO.label()).assertIsNotEnabled()
+        chipIn(TestTags.Converter.ENGINE_CHIPS, EnginePreference.PREFER_HARDWARE.label()).assertIsNotEnabled()
+        chipIn(TestTags.Converter.ENGINE_CHIPS, EnginePreference.FORCE_SOFTWARE.label()).assertIsEnabled()
+        chipIn(TestTags.Converter.ENGINE_CHIPS, EnginePreference.FORCE_SOFTWARE.label()).performClick()
+        assertEquals(
+            "the forced software display does not change the saved preference",
+            emptyList<EnginePreference>(),
+            picked,
         )
     }
 

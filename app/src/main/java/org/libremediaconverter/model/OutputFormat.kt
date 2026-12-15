@@ -183,13 +183,13 @@ enum class OutputFormat(val label: String, val spec: OutputSpec) {
 /**
  * How hard to work for quality.
  *
- * This is the user-facing form of the engine split. [BEST] is the entire reason the
- * shipped binary is GPL: CRF and two-pass rate control come from x264/x265 and are not
- * exposed by any Android hardware encoder.
+ * This is the user-facing form of the engine split. [BALANCED] and [BEST] use CRF rate control
+ * from software encoders, which Android's hardware encoders do not expose.
  */
 enum class QualityTier(val label: String, val description: String) {
     FAST("Fast", "Hardware accelerated. Best for sharing and batches."),
-    BEST("Best quality", "Software encode with CRF. Slower, smaller files."),
+    BALANCED("Balanced", "Software CRF encode balancing visual quality and file size. Slower than hardware."),
+    BEST("Best quality", "Software CRF encode targeting higher visual quality. Output size varies."),
 }
 
 /** Escape hatch, mostly for debugging and for devices with broken encoders. */
